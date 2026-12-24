@@ -635,24 +635,6 @@ export default function App() {
 
   // Client-side YouTube IFrame audio adapter (replaces server-side /api/music/stream/*)
   const audioCallbacksRef = useRef({});
-  audioCallbacksRef.current = {
-    onTimeUpdate: handleTimeUpdate,
-    onLoadedMetadata: handleLoadedMetadata,
-    onPlay: () => {
-      if (!isVideoModeActiveRef.current) setIsPlaying(true);
-    },
-    onPause: () => {
-      const isRemote = Boolean(activeDeviceIdRef.current && activeDeviceIdRef.current !== myDeviceId);
-      if (!isVideoModeActiveRef.current && !isRemote) setIsPlaying(false);
-    },
-    onEnded: handleEnded,
-    onError: (err) => {
-      if (!isVideoModeActiveRef.current) {
-        console.warn('[Audio] Playback error:', err);
-        setIsPlaying(false);
-      }
-    },
-  };
 
   useEffect(() => {
     const adapter = new YouTubeAudioAdapter('bitchord-yt-audio-slot', {
@@ -968,6 +950,25 @@ export default function App() {
     } else {
       playNext();
     }
+  };
+
+  audioCallbacksRef.current = {
+    onTimeUpdate: handleTimeUpdate,
+    onLoadedMetadata: handleLoadedMetadata,
+    onPlay: () => {
+      if (!isVideoModeActiveRef.current) setIsPlaying(true);
+    },
+    onPause: () => {
+      const isRemote = Boolean(activeDeviceIdRef.current && activeDeviceIdRef.current !== myDeviceId);
+      if (!isVideoModeActiveRef.current && !isRemote) setIsPlaying(false);
+    },
+    onEnded: handleEnded,
+    onError: (err) => {
+      if (!isVideoModeActiveRef.current) {
+        console.warn('[Audio] Playback error:', err);
+        setIsPlaying(false);
+      }
+    },
   };
 
   const togglePlay = async () => {
