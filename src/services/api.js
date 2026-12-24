@@ -3,7 +3,7 @@ import { searchInnerTube } from './innertubeClient';
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
 export function getStreamUrl(videoId) {
-  return `${API_BASE}/music/stream/${encodeURIComponent(String(videoId || ''))}`;
+  return `yt://${encodeURIComponent(String(videoId || ''))}`;
 }
 
 // ==========================================
@@ -247,11 +247,9 @@ export async function fetchRecommendations(limit = 36, refresh = false, options 
 }
 
 export function prefetchTrack(videoId) {
+  // Audio playback uses client-side YouTube IFrame API; no server stream prefetch needed.
   if (!videoId || prefetchedTracksSet.has(videoId)) return;
   addBoundedSet(prefetchedTracksSet, videoId, 120);
-  fetch(`${API_BASE}/music/prefetch/${encodeURIComponent(videoId)}`).catch(() => {
-    prefetchedTracksSet.delete(videoId);
-  });
 }
 
 export async function fetchUpNext(videoId) {

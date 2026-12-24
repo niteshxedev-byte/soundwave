@@ -4,6 +4,7 @@ import gsap from 'gsap';
 import { getTrackLyrics, getTrackPalette } from './musicData';
 import { safeDecodeURIComponent, clampFiniteNumber } from './utils/player';
 import { getPlaybackTime, setPlaybackTime } from './utils/playbackTime';
+import { YouTubeAudioAdapter } from './utils/ytAudioPlayer';
 import {
   fetchExplore,
   fetchTrackLyrics,
@@ -632,9 +633,48 @@ export default function App() {
     return () => ctx.revert();
   }, []);
 
-  // Unmount cleanup for audio element, party socket, and timers
+  // Client-side YouTube IFrame audio adapter (replaces server-side /api/music/stream/*)
+  const audioCallbacksRef = useRef({});
+  audioCallbacksRef.current = {
+    onTimeUpdate: handleTimeUpdate,
+    onLoadedMetadata: handleLoadedMetadata,
+    onPlay: () => {
+      if (!isVideoModeActiveRef.current) setIsPlaying(true);
+    },
+    onPause: () => {
+      const isRemote = Boolean(activeDeviceIdRef.current && activeDeviceIdRef.current !== myDeviceId);
+      if (!isVideoModeActiveRef.current && !isRemote) setIsPlaying(false);
+    },
+    onEnded: handleEnded,
+    onError: (err) => {
+      if (!isVideoModeActiveRef.current) {
+        console.warn('[Audio] Playback error:', err);
+        setIsPlaying(false);
+      }
+    },
+  };
+
   useEffect(() => {
-    const audioEl = audioRef.current;
+    const adapter = new YouTubeAudioAdapter('bitchord-yt-audio-slot', {
+      onTimeUpdate: () => audioCallbacksRef.current.onTimeUpdate?.(),
+      onLoadedMetadata: () => audioCallbacksRef.current.onLoadedMetadata?.(),
+      onPlay: () => audioCallbacksRef.current.onPlay?.(),
+      onPause: () => audioCallbacksRef.current.onPause?.(),
+      onEnded: () => audioCallbacksRef.current.onEnded?.(),
+      onError: (err) => audioCallbacksRef.current.onError?.(err),
+    });
+    audioRef.current = adapter;
+    if (currentTrackRef.current?.videoId && !adapter.src) {
+      adapter.src = getStreamUrl(currentTrackRef.current.videoId);
+    }
+    return () => {
+      adapter.destroy();
+      if (audioRef.current === adapter) audioRef.current = null;
+    };
+  }, []);
+
+  // Unmount cleanup for party socket and timers
+  useEffect(() => {
     return () => {
       if (sidebarResizeTimerRef.current) clearTimeout(sidebarResizeTimerRef.current);
       if (partyReconnectTimerRef.current) clearTimeout(partyReconnectTimerRef.current);
@@ -644,11 +684,6 @@ export default function App() {
           partySocketRef.current.close();
         } catch { }
         partySocketRef.current = null;
-      }
-      if (audioEl) {
-        audioEl.pause();
-        audioEl.removeAttribute('src');
-        audioEl.load();
       }
     };
   }, []);
@@ -1520,27 +1555,11 @@ export default function App() {
         </Suspense>
       </div>
 
-      {/* Real HTML5 Audio Element with direct live streaming (no local files stored) */}
-      <audio
-        ref={audioRef}
-        crossOrigin="anonymous"
-        onTimeUpdate={handleTimeUpdate}
-        onLoadedMetadata={handleLoadedMetadata}
-        onPlay={() => {
-          if (!isVideoModeActiveRef.current) setIsPlaying(true);
-        }}
-        onPause={() => {
-          const isRemote = Boolean(activeDeviceIdRef.current && activeDeviceIdRef.current !== myDeviceId);
-          if (!isVideoModeActiveRef.current && !isRemote) setIsPlaying(false);
-        }}
-        onEnded={handleEnded}
-        onError={() => {
-          if (!isVideoModeActiveRef.current) {
-            console.warn('[Audio] Element error:', audioRef.current?.error);
-            setIsPlaying(false);
-          }
-        }}
-        preload="metadata"
+      {/* Client-side YouTube IFrame Audio Slot (no server stream proxy) */}
+      <div
+        id="bitchord-yt-audio-slot"
+        className="fixed bottom-0 left-0 w-px h-px opacity-0 pointer-events-none overflow-hidden"
+        aria-hidden="true"
       />
 
       {/* Detail views are now route-driven (/artist/:id, /album/:id, /playlist/:id) */}
